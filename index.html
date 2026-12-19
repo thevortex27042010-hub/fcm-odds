@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f172a">
   <link rel="manifest" href="manifest.json">
   <title>FC Mobile Odds & Pity PWA</title>
-  <!-- Load Tesseract.js for Screenshot OCR -->
+  <!-- Tesseract v4 works much more reliably on mobile Chrome -->
   <script src="https://jsdelivr.net"></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; padding: 16px; max-width: 480px; margin: auto; }
@@ -29,16 +29,16 @@
   <div class="box">
     <h3>1. Pack Rules (Check In-Game Info)</h3>
     <label>Target Top-Tier OVR (For Screenshot Detection)</label>
-    <input type="number" id="targetOvr" value="103" onchange="render()">
+    <input type="number" id="targetOvr" value="103" oninput="render()">
 
     <label>Top Pool Drop Rate (%)</label>
-    <input type="number" id="rate" value="1.5" step="0.1" onchange="render()">
+    <input type="number" id="rate" value="1.5" step="0.1" oninput="render()">
     
     <label>Guarantee / Pity Limit (0 if none)</label>
-    <input type="number" id="pity" value="20" onchange="render()">
+    <input type="number" id="pity" value="52" oninput="render()">
 
     <label>Packs You Plan to Open Next</label>
-    <input type="number" id="planned" value="10" onchange="render()">
+    <input type="number" id="planned" value="1" oninput="render()">
   </div>
 
   <div class="box">
@@ -59,12 +59,32 @@
     <div class="row"><span>Top-Tier Hits:</span> <span id="totalHits" class="highlight">0</span></div>
     <div class="row"><span>Current Dry Streak:</span> <span id="streak" class="highlight">0</span></div>
     <div class="row"><span>Pulls Until Guarantee:</span> <span id="untilPity" class="highlight">-</span></div>
-    <div class="row"><span>Odds in Next <b id="planLabel">10</b> Packs:</span> <span id="probNext" class="highlight">0%</span></div>
+    <div class="row"><span>Odds in Next <b id="planLabel">1</b> Packs:</span> <span id="probNext" class="highlight">0%</span></div>
     <button class="reset" onclick="resetData()">Reset Saved History</button>
   </div>
 
   <script>
     let data = JSON.parse(localStorage.getItem('fcm_pwa_tracker')) || { total: 0, hits: 0, streak: 0 };
+
+    // Shrinks large mobile screenshots so OCR runs fast and doesn't crash mobile Chrome memory
+    function resizeImage(file) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const scale = Math.min(1, 800 / img.width);
+          canvas.width = img.width * scale;
+          canvas.height = img.height * scale;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          URL.revokeObjectURL(url);
+          resolve(canvas.toDataURL('image/jpeg', 0.85));
+        };
+        img.onerror = reject;
+        img.src = url;
+      });
+    }
 
     async function scanScreenshot(event) {
       const file = event.target.files[0];
@@ -72,18 +92,18 @@
 
       const statusEl = document.getElementById('ocrStatus');
       const targetOvr = parseInt(document.getElementById('targetOvr').value) || 103;
-      statusEl.innerText = "Scanning screenshot for OVR...";
+      statusEl.innerText = "Optimizing & scanning image...";
 
       try {
-        const result = await Tesseract.recognize(file, 'eng');
+        const resizedDataUrl = await resizeImage(file);
+        const result = await Tesseract.recognize(resizedDataUrl, 'eng');
         const text = result.data.text;
         
-        // Extract all 2-digit or 3-digit numbers (85 to 115) likely to be OVR ratings
+        // Match OVR numbers between 85 and 115
         const numbers = text.match(/\b(8[5-9]|9[0-9]|10[0-9]|11[0-5])\b/g);
         
         if (numbers && numbers.length > 0) {
-          const detectedOvrs = numbers.map(Number);
-          const highestOvr = Math.max(...detectedOvrs);
+          const highestOvr = Math.max(...numbers.map(Number));
           const isHit = highestOvr >= targetOvr;
 
           recordPull(isHit);
@@ -92,9 +112,9 @@
           statusEl.innerText = "Could not clearly read OVR. Use the manual buttons below.";
         }
       } catch (err) {
-        statusEl.innerText = "Error scanning image. Try manual logging.";
+        statusEl.innerText = "Scan failed: " + (err.message || "Use manual buttons below.");
       }
-      event.target.value = ""; // Reset file input
+      event.target.value = "";
     }
 
     function recordPull(isHit) {
