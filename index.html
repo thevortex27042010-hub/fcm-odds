@@ -100,7 +100,7 @@
         const text = result.data.text;
         
         // Match OVR numbers between 85 and 115
-        const numbers = text.match(/\b(8[5-9]|9[0-9]|10[0-9]|11[0-5])\b/g);
+        const numbers = text.match(/\b(8[5-9]|9[0-9]|1[0-2][0-9]|130)\b/g);
         
         if (numbers && numbers.length > 0) {
           const highestOvr = Math.max(...numbers.map(Number));
