@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="manifest" href="manifest.json">
+  <title>FC Mobile Odds & Pity PWA</title>
+  <!-- Load Tesseract.js for Screenshot OCR -->
+  <script src="https://jsdelivr.net"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; padding: 16px; max-width: 480px; margin: auto; }
+    .box { background: #1e293b; padding: 16px; border-radius: 12px; margin-bottom: 16px; border: 1px solid #334155; }
+    h2, h3 { margin-top: 0; color: #38bdf8; }
+    label { display: block; font-size: 0.85em; margin-top: 10px; color: #94a3b8; }
+    input, button { width: 100%; padding: 12px; margin-top: 6px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; box-sizing: border-box; font-size: 1em; }
+    button { background: #10b981; color: #000; font-weight: bold; border: none; cursor: pointer; margin-top: 10px; }
+    button.hit { background: #38bdf8; }
+    button.reset { background: #ef4444; color: #fff; font-size: 0.85em; padding: 8px; margin-top: 16px; }
+    .highlight { font-size: 1.2em; font-weight: bold; color: #10b981; }
+    .row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #334155; }
+    #ocrStatus { font-size: 0.9em; color: #fbbf24; margin-top: 8px; min-height: 20px; }
+  </style>
+</head>
+<body>
+
+  <h2>FC Mobile Odds & Pity PWA</h2>
+
+  <div class="box">
+    <h3>1. Pack Rules (Check In-Game Info)</h3>
+    <label>Target Top-Tier OVR (For Screenshot Detection)</label>
+    <input type="number" id="targetOvr" value="103" onchange="render()">
+
+    <label>Top Pool Drop Rate (%)</label>
+    <input type="number" id="rate" value="1.5" step="0.1" onchange="render()">
+    
+    <label>Guarantee / Pity Limit (0 if none)</label>
+    <input type="number" id="pity" value="20" onchange="render()">
+
+    <label>Packs You Plan to Open Next</label>
+    <input type="number" id="planned" value="10" onchange="render()">
+  </div>
+
+  <div class="box">
+    <h3>2. Scan Screenshot or Log Pull</h3>
+    <label>Upload Pack Result Screenshot (Auto-Detects OVR):</label>
+    <input type="file" id="screenshotInput" accept="image/*" onchange="scanScreenshot(event)">
+    <div id="ocrStatus">Ready to scan screenshot...</div>
+
+    <div style="display: flex; gap: 8px; margin-top: 8px;">
+      <button onclick="recordPull(false)">+ Normal Pull</button>
+      <button class="hit" onclick="recordPull(true)">★ Top-Tier Hit!</button>
+    </div>
+  </div>
+
+  <div class="box">
+    <h3>3. Your Account Odds & Pity</h3>
+    <div class="row"><span>Total Packs Logged:</span> <span id="totalPacks" class="highlight">0</span></div>
+    <div class="row"><span>Top-Tier Hits:</span> <span id="totalHits" class="highlight">0</span></div>
+    <div class="row"><span>Current Dry Streak:</span> <span id="streak" class="highlight">0</span></div>
+    <div class="row"><span>Pulls Until Guarantee:</span> <span id="untilPity" class="highlight">-</span></div>
+    <div class="row"><span>Odds in Next <b id="planLabel">10</b> Packs:</span> <span id="probNext" class="highlight">0%</span></div>
+    <button class="reset" onclick="resetData()">Reset Saved History</button>
+  </div>
+
+  <script>
+    let data = JSON.parse(localStorage.getItem('fcm_pwa_tracker')) || { total: 0, hits: 0, streak: 0 };
+
+    async function scanScreenshot(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const statusEl = document.getElementById('ocrStatus');
+      const targetOvr = parseInt(document.getElementById('targetOvr').value) || 103;
+      statusEl.innerText = "Scanning screenshot for OVR...";
+
+      try {
+        const result = await Tesseract.recognize(file, 'eng');
+        const text = result.data.text;
+        
+        // Extract all 2-digit or 3-digit numbers (85 to 115) likely to be OVR ratings
+        const numbers = text.match(/\b(8[5-9]|9[0-9]|10[0-9]|11[0-5])\b/g);
+        
+        if (numbers && numbers.length > 0) {
+          const detectedOvrs = numbers.map(Number);
+          const highestOvr = Math.max(...detectedOvrs);
+          const isHit = highestOvr >= targetOvr;
+
+          recordPull(isHit);
+          statusEl.innerText = `Detected ${highestOvr} OVR! Logged as ${isHit ? '★ TOP-TIER HIT' : 'Normal Pull'}.`;
+        } else {
+          statusEl.innerText = "Could not clearly read OVR. Use the manual buttons below.";
+        }
+      } catch (err) {
+        statusEl.innerText = "Error scanning image. Try manual logging.";
+      }
+      event.target.value = ""; // Reset file input
+    }
+
+    function recordPull(isHit) {
+      data.total += 1;
+      if (isHit) {
+        data.hits += 1;
+        data.streak = 0;
+      } else {
+        data.streak += 1;
+      }
+      localStorage.setItem('fcm_pwa_tracker', JSON.stringify(data));
+      render();
+    }
+
+    function resetData() {
+      data = { total: 0, hits: 0, streak: 0 };
+      localStorage.setItem('fcm_pwa_tracker', JSON.stringify(data));
+      document.getElementById('ocrStatus').innerText = "History cleared.";
+      render();
+    }
+
+    function render() {
+      const rate = (parseFloat(document.getElementById('rate').value) || 0) / 100;
+      const pity = parseInt(document.getElementById('pity').value) || 0;
+      const planned = parseInt(document.getElementById('planned').value) || 1;
+
+      const remainingPity = pity > 0 ? Math.max(0, pity - data.streak) : "No Guarantee";
+      
+      let prob = (1 - Math.pow(1 - rate, planned)) * 100;
+      if (pity > 0 && planned >= remainingPity) prob = 100;
+
+      document.getElementById('totalPacks').innerText = data.total;
+      document.getElementById('totalHits').innerText = data.hits;
+      document.getElementById('streak').innerText = data.streak;
+      document.getElementById('untilPity').innerText = remainingPity;
+      document.getElementById('planLabel').innerText = planned;
+      document.getElementById('probNext').innerText = prob.toFixed(1) + "%";
+    }
+
+    render();
+  </script>
+</body>
+</html>
