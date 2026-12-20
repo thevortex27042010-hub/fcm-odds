@@ -6,152 +6,125 @@
   <meta name="theme-color" content="#0f172a">
   <link rel="manifest" href="manifest.json">
   <title>FC Mobile Odds & Pity PWA</title>
-  <!-- Tesseract v4 works much more reliably on mobile Chrome -->
-  <script src="https://jsdelivr.net"></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; padding: 16px; max-width: 480px; margin: auto; }
     .box { background: #1e293b; padding: 16px; border-radius: 12px; margin-bottom: 16px; border: 1px solid #334155; }
     h2, h3 { margin-top: 0; color: #38bdf8; }
     label { display: block; font-size: 0.85em; margin-top: 10px; color: #94a3b8; }
     input, button { width: 100%; padding: 12px; margin-top: 6px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; box-sizing: border-box; font-size: 1em; }
-    button { background: #10b981; color: #000; font-weight: bold; border: none; cursor: pointer; margin-top: 10px; }
-    button.hit { background: #38bdf8; }
+    button { background: #10b981; color: #000; font-weight: bold; border: none; cursor: pointer; margin-top: 8px; }
+    button.pool-b { background: #a855f7; color: #fff; }
+    button.pool-a { background: #38bdf8; color: #000; }
     button.reset { background: #ef4444; color: #fff; font-size: 0.85em; padding: 8px; margin-top: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
     .highlight { font-size: 1.2em; font-weight: bold; color: #10b981; }
     .row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #334155; }
-    #ocrStatus { font-size: 0.9em; color: #fbbf24; margin-top: 8px; min-height: 20px; }
+    #logMsg { font-size: 0.9em; color: #fbbf24; margin-top: 10px; min-height: 20px; }
   </style>
 </head>
 <body>
 
-  <h2>FC Mobile Odds & Pity PWA</h2>
+  <h2>FC Mobile Draft & Odds Tracker</h2>
 
   <div class="box">
-    <h3>1. Pack Rules (Check In-Game Info)</h3>
-    <label>Target Top-Tier OVR (For Screenshot Detection)</label>
-    <input type="number" id="targetOvr" value="103" oninput="render()">
+    <h3>1. Draft / Pack Rules</h3>
+    <label>Pool A Target OVR (Top Tier)</label>
+    <input type="number" id="targetOvr" value="122" oninput="render()">
 
-    <label>Top Pool Drop Rate (%)</label>
-    <input type="number" id="rate" value="1.5" step="0.1" oninput="render()">
+    <label>Pool A Drop Rate (%)</label>
+    <input type="number" id="rateA" value="1.5" step="0.1" oninput="render()">
     
-    <label>Guarantee / Pity Limit (0 if none)</label>
-    <input type="number" id="pity" value="52" oninput="render()">
+    <label>Pool A Guarantee Limit</label>
+    <input type="number" id="pityA" value="52" oninput="render()">
 
-    <label>Packs You Plan to Open Next</label>
-    <input type="number" id="planned" value="1" oninput="render()">
+    <label>Pool B Drop Rate (%)</label>
+    <input type="number" id="rateB" value="18" step="0.1" oninput="render()">
+
+    <label>Pool B Guarantee Limit</label>
+    <input type="number" id="pityB" value="10" oninput="render()">
+
+    <label>Vouchers / Packs You Plan to Open</label>
+    <input type="number" id="planned" value="3" oninput="render()">
   </div>
 
   <div class="box">
-    <h3>2. Scan Screenshot or Log Pull</h3>
-    <label>Upload Pack Result Screenshot (Auto-Detects OVR):</label>
-    <input type="file" id="screenshotInput" accept="image/*" onchange="scanScreenshot(event)">
-    <div id="ocrStatus">Ready to scan screenshot...</div>
-
-    <div style="display: flex; gap: 8px; margin-top: 8px;">
-      <button onclick="recordPull(false)">+ Normal Pull</button>
-      <button class="hit" onclick="recordPull(true)">★ Top-Tier Hit!</button>
+    <h3>2. Tap the OVR You Pulled</h3>
+    <div class="grid">
+      <button onclick="logOvr(115)">&lt;119 OVR</button>
+      <button class="pool-b" onclick="logOvr(119)">119 (Pool B)</button>
+      <button class="pool-b" onclick="logOvr(120)">120 (Pool B)</button>
+      <button class="pool-b" onclick="logOvr(121)">121 (Pool B)</button>
+      <button class="pool-a" onclick="logOvr(122)">122 (Pool A)</button>
+      <button class="pool-a" onclick="logOvr(123)">123 (Pool A)</button>
+      <button class="pool-a" onclick="logOvr(124)">124 (Pool A)</button>
     </div>
+    <div id="logMsg">Tap an OVR button above after each pull...</div>
   </div>
 
   <div class="box">
-    <h3>3. Your Account Odds & Pity</h3>
-    <div class="row"><span>Total Packs Logged:</span> <span id="totalPacks" class="highlight">0</span></div>
-    <div class="row"><span>Top-Tier Hits:</span> <span id="totalHits" class="highlight">0</span></div>
-    <div class="row"><span>Current Dry Streak:</span> <span id="streak" class="highlight">0</span></div>
-    <div class="row"><span>Pulls Until Guarantee:</span> <span id="untilPity" class="highlight">-</span></div>
-    <div class="row"><span>Odds in Next <b id="planLabel">1</b> Packs:</span> <span id="probNext" class="highlight">0%</span></div>
+    <h3>3. Your Live Pity & Next-Pull Odds</h3>
+    <div class="row"><span>Total Drafts Logged:</span> <span id="totalPacks" class="highlight">0</span></div>
+    <div class="row"><span>Pool A Pulls Left:</span> <span id="untilA" class="highlight">52</span></div>
+    <div class="row"><span>Pool B Pulls Left:</span> <span id="untilB" class="highlight">10</span></div>
+    <div class="row"><span>Pool A Chance (Next <b class="planLabel">3</b>):</span> <span id="probA" class="highlight">4.4%</span></div>
+    <div class="row"><span>Pool B+ Chance (Next <b class="planLabel">3</b>):</span> <span id="probB" class="highlight">44.9%</span></div>
     <button class="reset" onclick="resetData()">Reset Saved History</button>
   </div>
 
   <script>
-    let data = JSON.parse(localStorage.getItem('fcm_pwa_tracker')) || { total: 0, hits: 0, streak: 0 };
+    let data = JSON.parse(localStorage.getItem('fcm_draft_v2')) || { total: 0, streakA: 0, streakB: 0 };
 
-    // Shrinks large mobile screenshots so OCR runs fast and doesn't crash mobile Chrome memory
-    function resizeImage(file) {
-      return new Promise((resolve, reject) => {
-        const img = new Image();
-        const url = URL.createObjectURL(file);
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          const scale = Math.min(1, 800 / img.width);
-          canvas.width = img.width * scale;
-          canvas.height = img.height * scale;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          URL.revokeObjectURL(url);
-          resolve(canvas.toDataURL('image/jpeg', 0.85));
-        };
-        img.onerror = reject;
-        img.src = url;
-      });
-    }
-
-    async function scanScreenshot(event) {
-      const file = event.target.files[0];
-      if (!file) return;
-
-      const statusEl = document.getElementById('ocrStatus');
-      const targetOvr = parseInt(document.getElementById('targetOvr').value) || 103;
-      statusEl.innerText = "Optimizing & scanning image...";
-
-      try {
-        const resizedDataUrl = await resizeImage(file);
-        const result = await Tesseract.recognize(resizedDataUrl, 'eng');
-        const text = result.data.text;
-        
-        // Match OVR numbers between 85 and 115
-        const numbers = text.match(/\b(8[5-9]|9[0-9]|1[0-2][0-9]|130)\b/g);
-        
-        if (numbers && numbers.length > 0) {
-          const highestOvr = Math.max(...numbers.map(Number));
-          const isHit = highestOvr >= targetOvr;
-
-          recordPull(isHit);
-          statusEl.innerText = `Detected ${highestOvr} OVR! Logged as ${isHit ? '★ TOP-TIER HIT' : 'Normal Pull'}.`;
-        } else {
-          statusEl.innerText = "Could not clearly read OVR. Use the manual buttons below.";
-        }
-      } catch (err) {
-        statusEl.innerText = "Scan failed: " + (err.message || "Use manual buttons below.");
-      }
-      event.target.value = "";
-    }
-
-    function recordPull(isHit) {
+    function logOvr(ovr) {
+      const targetA = parseInt(document.getElementById('targetOvr').value) || 122;
       data.total += 1;
-      if (isHit) {
-        data.hits += 1;
-        data.streak = 0;
+
+      if (ovr >= targetA) {
+        data.streakA = 0;
+        data.streakB = 0;
+        document.getElementById('logMsg').innerText = `★ Logged ${ovr} OVR! Pool A & B guarantees reset!`;
+      } else if (ovr >= 119) {
+        data.streakA += 1;
+        data.streakB = 0;
+        document.getElementById('logMsg').innerText = `Logged ${ovr} OVR (Pool B)! Pool B guarantee reset.`;
       } else {
-        data.streak += 1;
+        data.streakA += 1;
+        data.streakB += 1;
+        document.getElementById('logMsg').innerText = `Logged <119 OVR. Both pity counters advanced.`;
       }
-      localStorage.setItem('fcm_pwa_tracker', JSON.stringify(data));
+
+      localStorage.setItem('fcm_draft_v2', JSON.stringify(data));
       render();
     }
 
     function resetData() {
-      data = { total: 0, hits: 0, streak: 0 };
-      localStorage.setItem('fcm_pwa_tracker', JSON.stringify(data));
-      document.getElementById('ocrStatus').innerText = "History cleared.";
+      data = { total: 0, streakA: 0, streakB: 0 };
+      localStorage.setItem('fcm_draft_v2', JSON.stringify(data));
+      document.getElementById('logMsg').innerText = "History cleared.";
       render();
     }
 
     function render() {
-      const rate = (parseFloat(document.getElementById('rate').value) || 0) / 100;
-      const pity = parseInt(document.getElementById('pity').value) || 0;
+      const rateA = (parseFloat(document.getElementById('rateA').value) || 0) / 100;
+      const pityA = parseInt(document.getElementById('pityA').value) || 0;
+      const rateB = (parseFloat(document.getElementById('rateB').value) || 0) / 100;
+      const pityB = parseInt(document.getElementById('pityB').value) || 0;
       const planned = parseInt(document.getElementById('planned').value) || 1;
 
-      const remainingPity = pity > 0 ? Math.max(0, pity - data.streak) : "No Guarantee";
-      
-      let prob = (1 - Math.pow(1 - rate, planned)) * 100;
-      if (pity > 0 && planned >= remainingPity) prob = 100;
+      const leftA = pityA > 0 ? Math.max(0, pityA - data.streakA) : "None";
+      const leftB = pityB > 0 ? Math.max(0, pityB - data.streakB) : "None";
+
+      let probA = (1 - Math.pow(1 - rateA, planned)) * 100;
+      if (pityA > 0 && planned >= leftA) probA = 100;
+
+      let probB = (1 - Math.pow(1 - rateB, planned)) * 100;
+      if (pityB > 0 && planned >= leftB) probB = 100;
 
       document.getElementById('totalPacks').innerText = data.total;
-      document.getElementById('totalHits').innerText = data.hits;
-      document.getElementById('streak').innerText = data.streak;
-      document.getElementById('untilPity').innerText = remainingPity;
-      document.getElementById('planLabel').innerText = planned;
-      document.getElementById('probNext').innerText = prob.toFixed(1) + "%";
+      document.getElementById('untilA').innerText = leftA;
+      document.getElementById('untilB').innerText = leftB;
+      document.querySelectorAll('.planLabel').forEach(el => el.innerText = planned);
+      document.getElementById('probA').innerText = probA.toFixed(1) + "%";
+      document.getElementById('probB').innerText = probB.toFixed(1) + "%";
     }
 
     render();
